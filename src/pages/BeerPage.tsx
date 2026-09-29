@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { bathtubs, dailyCounts, monthlyCounts, totalLitersThisYear } from '@/lib/beer-stats'
+import { bathtubs, dailyLiters, monthlyLiters, totalLitersThisYear } from '@/lib/beer-stats'
 import { createBeerLogEntry, deleteBeerLogEntry, fetchBeerLog, formatBeerAmount, updateBeerLogDate, type BeerLogEntry } from '@/lib/beer'
 import { formatDateTimeLocal } from '@/lib/date-utils'
 import { GLASS_BACKGROUND_GRADIENT_CLASS, GLASS_CARD_CLASS } from '@/lib/glass-style'
@@ -46,12 +46,12 @@ export default function BeerPage() {
 
         <section>
           <h2 className="mb-2 text-sm font-bold">Daily (last 30 days)</h2>
-          <BarChart buckets={dailyCounts(entries ?? [])} />
+          <BarChart buckets={dailyLiters(entries ?? [])} />
         </section>
 
         <section>
           <h2 className="mb-2 text-sm font-bold">Monthly (last 12 months)</h2>
-          <BarChart buckets={monthlyCounts(entries ?? [])} barWidth={32} />
+          <BarChart buckets={monthlyLiters(entries ?? [])} barWidth={32} />
         </section>
 
         <section className={`rounded-xl p-4 ${GLASS_CARD_CLASS}`}>
