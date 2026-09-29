@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Tag suggestions now tolerate typos and different word order (#39)
 - Beer daily and monthly charts now plot liters instead of entry count (#38)
 
 ## [1.7.1] - 2026-09-27

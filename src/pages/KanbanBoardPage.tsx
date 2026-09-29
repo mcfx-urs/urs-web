@@ -50,6 +50,7 @@ import {
 import { GLASS_BACKGROUND_GRADIENT_CLASS, GLASS_CARD_CLASS } from '@/lib/glass-style'
 import { fetchNotes } from '@/lib/notes'
 import { readableTextColor } from '@/lib/color'
+import { fuzzyRank } from '@/lib/fuzzy'
 import { fetchTags } from '@/lib/tags'
 
 const COL_PREFIX = 'col:'
@@ -672,9 +673,7 @@ function KanbanCardDialog({
   const [tagInput, setTagInput] = useState('')
 
   const tagSuggestions = useMemo(() => {
-    const query = tagInput.trim().toLowerCase()
-    if (!query) return []
-    return allTags.filter((t) => !tags.includes(t) && t.toLowerCase().includes(query))
+    return fuzzyRank(allTags.filter((t) => !tags.includes(t)), tagInput)
   }, [tagInput, allTags, tags])
   const [checklistText, setChecklistText] = useState('')
   // GitHub issue #15 - a failed save keeps the dialog open (so edits aren't

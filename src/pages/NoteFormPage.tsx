@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { GLASS_BACKGROUND_GRADIENT_CLASS } from '@/lib/glass-style'
 import { createNote, fetchNotes, updateNote, type Note } from '@/lib/notes'
+import { fuzzyRank } from '@/lib/fuzzy'
 import { fetchTags } from '@/lib/tags'
 
 export default function NoteFormPage() {
@@ -70,9 +71,7 @@ function NoteForm({ existing, allTags }: { existing?: Note; allTags: string[] })
   const [tagInput, setTagInput] = useState('')
 
   const suggestions = useMemo(() => {
-    const query = tagInput.trim().toLowerCase()
-    if (!query) return []
-    return allTags.filter((t) => !tags.includes(t) && t.toLowerCase().includes(query))
+    return fuzzyRank(allTags.filter((t) => !tags.includes(t)), tagInput)
   }, [tagInput, allTags, tags])
 
   function addTag(tag: string) {
