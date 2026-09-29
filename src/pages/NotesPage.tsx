@@ -24,12 +24,23 @@ export default function NotesPage() {
   // remount when opening a note and pressing back, and keeps the browser's
   // own back/forward buttons working as expected.
   const [searchParams, setSearchParams] = useSearchParams()
-  const tagFilter = searchParams.get('tag')
-  const setTagFilter = (tag: string | null) => {
+  // Multi-select: one repeated `tag` param per selected tag; a note shows
+  // only if it has every selected tag.
+  const rawTagFilter = searchParams.getAll('tag')
+  const toggleTagFilter = (tag: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
-      if (tag) next.set('tag', tag)
-      else next.delete('tag')
+      const selected = next.getAll('tag')
+      next.delete('tag')
+      const updated = selected.includes(tag) ? selected.filter((t) => t !== tag) : [...selected, tag]
+      updated.forEach((t) => next.append('tag', t))
+      return next
+    })
+  }
+  const clearTagFilter = () => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('tag')
       return next
     })
   }
@@ -49,11 +60,13 @@ export default function NotesPage() {
     return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name))
   }, [notes])
 
-  const filtered = useMemo(() => {
-    if (!notes) return []
-    if (!tagFilter) return notes
-    return notes.filter((n) => n.tags.some((t) => t.name === tagFilter))
-  }, [notes, tagFilter])
+  // Selected tags that no longer sit on any note are ignored.
+  const tagFilter = rawTagFilter.filter((name) => allTags.some((t) => t.name === name))
+  const filtered = !notes
+    ? []
+    : tagFilter.length === 0
+      ? notes
+      : notes.filter((n) => tagFilter.every((name) => n.tags.some((t) => t.name === name)))
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: NoteStatus }) => setNoteStatus(id, status),
@@ -89,13 +102,13 @@ export default function NotesPage() {
           <div className="mb-4 flex flex-wrap gap-2">
             <button
               type="button"
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${!tagFilter ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-              onClick={() => setTagFilter(null)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${tagFilter.length === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+              onClick={clearTagFilter}
             >
               All
             </button>
             {allTags.map((tag) => {
-              const isSelected = tagFilter === tag.name
+              const isSelected = tagFilter.includes(tag.name)
               return (
                 <button
                   type="button"
@@ -106,7 +119,7 @@ export default function NotesPage() {
                       ? { backgroundColor: tag.color, color: readableTextColor(tag.color) }
                       : { border: `1px solid ${tag.color}`, color: tag.color }
                   }
-                  onClick={() => setTagFilter(tag.name)}
+                  onClick={() => toggleTagFilter(tag.name)}
                 >
                   {tag.name}
                 </button>
