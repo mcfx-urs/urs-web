@@ -21,7 +21,7 @@ import {
   Trash2,
   X as XIcon,
 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import TopBar from '@/components/TopBar'
 import RichTextField from '@/components/richtext/RichTextField'
 import { Button } from '@/components/ui/button'
@@ -132,6 +132,50 @@ export default function KanbanBoardPage() {
     }
   })
 
+  // Board layout vs. stacked list layout - per-viewer, per-board like the
+  // collapsed-columns preference above.
+  const [viewMode, setViewMode] = useState<'board' | 'list'>(() => {
+    try {
+      return localStorage.getItem(`kanban-view:${boardId}`) === 'list' ? 'list' : 'board'
+    } catch {
+      return 'board'
+    }
+  })
+
+  function toggleViewMode() {
+    setViewMode((prev) => {
+      const next = prev === 'board' ? 'list' : 'board'
+      try {
+        localStorage.setItem(`kanban-view:${boardId}`, next)
+      } catch {
+        // Private browsing / quota - the choice just won't persist.
+      }
+      return next
+    })
+  }
+
+  // In the URL like NotesPage's tag filter (one repeated `tag` param per
+  // selected tag), so it survives opening a card and going back.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTagFilter = searchParams.getAll('tag')
+  function toggleTagFilter(tag: string) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      const selected = next.getAll('tag')
+      next.delete('tag')
+      const updated = selected.includes(tag) ? selected.filter((t) => t !== tag) : [...selected, tag]
+      updated.forEach((t) => next.append('tag', t))
+      return next
+    })
+  }
+  function clearTagFilter() {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('tag')
+      return next
+    })
+  }
+
   function toggleColumnCollapsed(columnId: string) {
     setCollapsedColumns((prev) => {
       const next = new Set(prev)
@@ -228,6 +272,23 @@ export default function KanbanBoardPage() {
   })
 
   const columns = useMemo(() => board?.columns ?? [], [board])
+  // Tags actually on this board's cards, deduped by name (a tag's color
+  // never changes once assigned, so any occurrence's color is authoritative).
+  const boardTags = useMemo(() => {
+    const byName = new Map<string, { name: string; color: string }>()
+    columns.forEach((col) => col.cards.forEach((card) => card.tags.forEach((t) => byName.set(t.name, t))))
+    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [columns])
+  // Selected tags that no longer sit on any card are ignored. A card shows
+  // only if it has every selected tag; none selected = no filter.
+  const tagFilter = rawTagFilter.filter((name) => boardTags.some((t) => t.name === name))
+  // What is actually rendered. Drag-and-drop math below keeps using the full
+  // `columns`: drop targets are specific cards/columns, whose indexes in the
+  // full list are already the right insert positions among the hidden ones.
+  const visibleColumns =
+    tagFilter.length > 0
+      ? columns.map((col) => ({ ...col, cards: col.cards.filter((card) => tagFilter.every((name) => card.tags.some((t) => t.name === name))) }))
+      : columns
   const cardIndexById = useMemo(() => {
     const map = new Map<string, { columnId: string; index: number }>()
     columns.forEach((col) => col.cards.forEach((card, index) => map.set(card.kanban_card_id, { columnId: col.kanban_column_id, index })))
@@ -321,6 +382,22 @@ export default function KanbanBoardPage() {
     if (newColumnName.trim()) createColumnMutation.mutate({ name: newColumnName.trim(), defaultTag: newColumnDefaultTag.trim() })
   }
 
+  function renderNewColumnForm(className: string) {
+    return (
+      <form onSubmit={handleCreateColumn} className={`flex flex-col gap-2 rounded-xl border border-dashed border-border p-3 ${className}`}>
+        <Input placeholder="New column name" value={newColumnName} onChange={(e) => setNewColumnName(e.target.value)} />
+        <Input
+          placeholder="Default tag (optional)"
+          value={newColumnDefaultTag}
+          onChange={(e) => setNewColumnDefaultTag(e.target.value)}
+        />
+        <Button type="submit" size="sm" disabled={createColumnMutation.isPending}>
+          Add column
+        </Button>
+      </form>
+    )
+  }
+
   return (
     <div className={`flex h-svh flex-col bg-background ${GLASS_BACKGROUND_GRADIENT_CLASS}`}>
       <TopBar />
@@ -336,7 +413,40 @@ export default function KanbanBoardPage() {
             </button>
             <h1 className="text-base font-bold">{board?.kanban_board_name ?? '...'}</h1>
           </div>
+          <Button type="button" size="sm" variant="outline" onClick={toggleViewMode}>
+            {viewMode === 'board' ? 'List view' : 'Board view'}
+          </Button>
         </div>
+
+        {boardTags.length > 0 && (
+          <div className="mx-auto mb-4 flex w-full max-w-6xl shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${tagFilter.length === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+              onClick={clearTagFilter}
+            >
+              All
+            </button>
+            {boardTags.map((tag) => {
+              const isSelected = tagFilter.includes(tag.name)
+              return (
+                <button
+                  type="button"
+                  key={tag.name}
+                  className="rounded-full px-3 py-1 text-xs font-semibold"
+                  style={
+                    isSelected
+                      ? { backgroundColor: tag.color, color: readableTextColor(tag.color) }
+                      : { border: `1px solid ${tag.color}`, color: tag.color }
+                  }
+                  onClick={() => toggleTagFilter(tag.name)}
+                >
+                  {tag.name}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {error && (
           <div className="mx-auto mb-4 flex w-full max-w-6xl shrink-0 items-center justify-between rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -349,7 +459,7 @@ export default function KanbanBoardPage() {
 
         {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
 
-        {!isLoading && (
+        {!isLoading && viewMode === 'board' && (
           <DndContext
             sensors={sensors}
             onDragStart={handleDragStart}
@@ -359,9 +469,9 @@ export default function KanbanBoardPage() {
             }}
             onDragCancel={() => setActiveId(null)}
           >
-            <SortableContext items={columns.map((c) => COL_PREFIX + c.kanban_column_id)} strategy={horizontalListSortingStrategy}>
+            <SortableContext items={visibleColumns.map((c) => COL_PREFIX + c.kanban_column_id)} strategy={horizontalListSortingStrategy}>
               <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
-                {columns.map((column) => (
+                {visibleColumns.map((column) => (
                   <ColumnView
                     key={column.kanban_column_id}
                     column={column}
@@ -383,21 +493,7 @@ export default function KanbanBoardPage() {
                   />
                 ))}
 
-                <form onSubmit={handleCreateColumn} className="flex h-fit w-64 shrink-0 flex-col gap-2 rounded-xl border border-dashed border-border p-3">
-                  <Input
-                    placeholder="New column name"
-                    value={newColumnName}
-                    onChange={(e) => setNewColumnName(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Default tag (optional)"
-                    value={newColumnDefaultTag}
-                    onChange={(e) => setNewColumnDefaultTag(e.target.value)}
-                  />
-                  <Button type="submit" size="sm" disabled={createColumnMutation.isPending}>
-                    Add column
-                  </Button>
-                </form>
+                {renderNewColumnForm('h-fit w-64 shrink-0')}
               </div>
             </SortableContext>
 
@@ -413,6 +509,52 @@ export default function KanbanBoardPage() {
               {activeColumn && <ColumnPreview column={activeColumn} />}
             </DragOverlay>
           </DndContext>
+        )}
+
+        {!isLoading && viewMode === 'list' && (
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto pb-4">
+            {visibleColumns.map((column) => (
+              <section key={column.kanban_column_id} className={`flex shrink-0 flex-col rounded-xl ${GLASS_CARD_CLASS}`}>
+                <div className="flex items-center justify-between gap-2 border-b border-border p-3">
+                  <span className="flex-1 truncate text-sm font-bold">{column.kanban_column_name}</span>
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{column.cards.length}</span>
+                  <button
+                    type="button"
+                    onClick={() => deleteColumnMutation.mutate(column.kanban_column_id)}
+                    className="text-muted-foreground hover:text-destructive"
+                    aria-label="Delete column"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+                <div className="flex flex-col gap-2 p-3">
+                  {column.cards.map((card) => (
+                    <div
+                      key={card.kanban_card_id}
+                      onClick={() => setOpenCardId(card.kanban_card_id)}
+                      className="relative cursor-pointer rounded-lg border border-border bg-background p-2.5 text-left hover:border-primary"
+                    >
+                      <CardContent card={card} />
+                    </div>
+                  ))}
+                  <AddCardControl
+                    adding={addingCardTo === column.kanban_column_id}
+                    title={newCardTitle}
+                    onTitleChange={setNewCardTitle}
+                    onStart={() => {
+                      setAddingCardTo(column.kanban_column_id)
+                      setNewCardTitle('')
+                    }}
+                    onCancel={() => setAddingCardTo(null)}
+                    onSubmit={() => {
+                      if (newCardTitle.trim()) createCardMutation.mutate({ columnId: column.kanban_column_id, title: newCardTitle.trim() })
+                    }}
+                  />
+                </div>
+              </section>
+            ))}
+            {renderNewColumnForm('w-full max-w-sm')}
+          </div>
         )}
       </main>
 
@@ -520,93 +662,72 @@ function ColumnView({
           ))}
         </SortableContext>
 
-        {addingCard ? (
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              onSubmitAddCard()
-            }}
-          >
-            <Input autoFocus placeholder="Card title" value={newCardTitle} onChange={(e) => onNewCardTitleChange(e.target.value)} />
-            <div className="flex gap-2">
-              <Button type="submit" size="sm">
-                Add
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={onCancelAddCard}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={onStartAddCard}
-            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
-          >
-            <Plus className="size-3.5" /> Add card
-          </button>
-        )}
+        <AddCardControl
+          adding={addingCard}
+          title={newCardTitle}
+          onTitleChange={onNewCardTitleChange}
+          onStart={onStartAddCard}
+          onCancel={onCancelAddCard}
+          onSubmit={onSubmitAddCard}
+        />
       </div>
     </div>
   )
 }
 
-function CardView({ card, onClick }: { card: KanbanCard; onClick: () => void }) {
-  const dndId = CARD_PREFIX + card.kanban_card_id
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: dndId })
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }
-  const doneCount = card.checklist.filter((i) => i.kanban_checklist_item_done).length
-
+/** The "Add card" button that expands into an inline title form - shared by the board and list layouts. */
+function AddCardControl({
+  adding,
+  title,
+  onTitleChange,
+  onStart,
+  onCancel,
+  onSubmit,
+}: {
+  adding: boolean
+  title: string
+  onTitleChange: (value: string) => void
+  onStart: () => void
+  onCancel: () => void
+  onSubmit: () => void
+}) {
+  if (adding) {
+    return (
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSubmit()
+        }}
+      >
+        <Input autoFocus placeholder="Card title" value={title} onChange={(e) => onTitleChange(e.target.value)} />
+        <div className="flex gap-2">
+          <Button type="submit" size="sm">
+            Add
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    )
+  }
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      onClick={onClick}
-      className="relative cursor-pointer rounded-lg border border-border bg-background p-2.5 text-left hover:border-primary"
+    <button
+      type="button"
+      onClick={onStart}
+      className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
     >
-      <span
-        className={`absolute right-2 top-2 size-2 rounded-full ${PRIORITY_DOT_COLOR[card.kanban_card_priority]}`}
-      />
-      <div className="pr-3 text-sm font-semibold">{card.kanban_card_title}</div>
-      {card.kanban_card_due_date && (
-        <div className="mt-1 text-[11px] text-muted-foreground">{card.kanban_card_due_date.slice(0, 10)}</div>
-      )}
-      {card.tags.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1">
-          {card.tags.map((tag) => (
-            <span
-              key={tag.name}
-              className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-              style={{ backgroundColor: tag.color, color: readableTextColor(tag.color) }}
-            >
-              {tag.name}
-            </span>
-          ))}
-        </div>
-      )}
-      {card.checklist.length > 0 && (
-        <div className="mt-1 text-[11px] text-muted-foreground">
-          {doneCount}/{card.checklist.length}
-        </div>
-      )}
-    </div>
+      <Plus className="size-3.5" /> Add card
+    </button>
   )
 }
 
-/**
- * Rendered inside DragOverlay (a portal outside every column's own
- * overflow), not by CardView itself - CardView calls useSortable for the id
- * that's already the active drag, so reusing it here would register that id
- * twice. Same visual as CardView, no drag hooks, no onClick. Explicit width
- * since a portal has no flex/grid parent to size against.
- */
-function CardPreview({ card }: { card: KanbanCard }) {
+/** Priority dot, title, due date, tags and checklist count - the inside of every card tile. */
+function CardContent({ card }: { card: KanbanCard }) {
   const doneCount = card.checklist.filter((i) => i.kanban_checklist_item_done).length
   return (
-    <div className="relative w-72 rounded-lg border border-primary bg-background p-2.5 text-left shadow-lg">
+    <>
       <span className={`absolute right-2 top-2 size-2 rounded-full ${PRIORITY_DOT_COLOR[card.kanban_card_priority]}`} />
       <div className="pr-3 text-sm font-semibold">{card.kanban_card_title}</div>
       {card.kanban_card_due_date && (
@@ -630,6 +751,39 @@ function CardPreview({ card }: { card: KanbanCard }) {
           {doneCount}/{card.checklist.length}
         </div>
       )}
+    </>
+  )
+}
+
+function CardView({ card, onClick }: { card: KanbanCard; onClick: () => void }) {
+  const dndId = CARD_PREFIX + card.kanban_card_id
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: dndId })
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      onClick={onClick}
+      className="relative cursor-pointer rounded-lg border border-border bg-background p-2.5 text-left hover:border-primary"
+    >
+      <CardContent card={card} />
+    </div>
+  )
+}
+
+/**
+ * Rendered inside DragOverlay (a portal outside every column's own
+ * overflow), not by CardView itself - CardView calls useSortable for the id
+ * that's already the active drag, so reusing it here would register that id
+ * twice. Same visual as CardView, no drag hooks, no onClick. Explicit width
+ * since a portal has no flex/grid parent to size against.
+ */
+function CardPreview({ card }: { card: KanbanCard }) {
+  return (
+    <div className="relative w-72 rounded-lg border border-primary bg-background p-2.5 text-left shadow-lg">
+      <CardContent card={card} />
     </div>
   )
 }
