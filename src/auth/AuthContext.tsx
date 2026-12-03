@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { refresh } from '@/lib/api'
 import { getAccessToken, setAccessToken, subscribeAccessToken } from '@/lib/auth-token'
 import { decodeAccessTokenClaims } from '@/lib/jwt'
+import { LoginError } from './login-error'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL as string
 
@@ -67,14 +68,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isSuperUser = useMemo(() => (token ? (decodeAccessTokenClaims(token)?.is_super_user ?? false) : false), [token])
 
   async function login(userName: string, password: string) {
-    const res = await fetch(`${API_BASE_URL}/api/v1/login`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_name: userName, password }),
-    })
+    let res: Response
+    try {
+      res = await fetch(`${API_BASE_URL}/api/v1/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_name: userName, password }),
+      })
+    } catch {
+      // A rejected fetch: network down, backend unreachable or blocked by CORS.
+      throw new LoginError('unreachable')
+    }
+    if (res.status === 401) {
+      throw new LoginError('invalid-credentials')
+    }
     if (!res.ok) {
-      throw new Error('invalid credentials')
+      throw new LoginError('http', res.status)
     }
     const data = await res.json()
     setAccessToken(data.access_token)

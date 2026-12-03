@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Login shows "Invalid credentials" only for rejected credentials; an unreachable server and other errors get their own message (#45)
 - Clicking a journal entry in the day view opens it for editing instead of deleting it; deleting happens from the edit dialog (#42)
 
 ## [1.8.0] - 2026-12-01

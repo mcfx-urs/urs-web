@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '@/auth/AuthContext'
+import { loginErrorMessage } from '@/auth/login-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -18,8 +19,8 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       await login(userName, password)
-    } catch {
-      setError('Invalid credentials')
+    } catch (err) {
+      setError(loginErrorMessage(err))
     } finally {
       setSubmitting(false)
     }
