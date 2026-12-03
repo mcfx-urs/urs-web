@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Work time: hourly wage, employment percent, daily target hours and wage rates are a dated history in the work time settings; every day is calculated with the conditions valid on its date, and a month that spans a wage change shows one base wage line per hourly wage (#44)
+- Work time: the month navigation reaches the next year
 
 ### Fixed
 

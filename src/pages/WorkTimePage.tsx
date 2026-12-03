@@ -68,6 +68,8 @@ export default function WorkTimePage() {
   )
 
   const isCurrentMonth = year === today.getFullYear() && month === today.getMonth() + 1
+  // Same bound as urs-android's month picker: up to December of next year.
+  const isLastReachableMonth = year === today.getFullYear() + 1 && month === 12
   const currentOverride = overrides?.find(
     (o) => Number(o.work_time_month_override_year) === year && Number(o.work_time_month_override_month) === month,
   )
@@ -124,7 +126,7 @@ export default function WorkTimePage() {
           <span className="text-sm font-bold">
             {MONTH_NAMES[month - 1]} {year}
           </span>
-          <Button variant="outline" size="sm" onClick={() => shiftMonth(1)} disabled={isCurrentMonth}>
+          <Button variant="outline" size="sm" onClick={() => shiftMonth(1)} disabled={isLastReachableMonth}>
             Next
           </Button>
         </div>
