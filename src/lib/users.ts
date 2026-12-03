@@ -10,8 +10,8 @@ export type HouseholdUser = {
 }
 
 // household-users is the deliberately narrow, name-only projection for
-// this picker use case - unlike getuser (see fetchWorkSettings), it never
-// returns anyone's wage/tax fields to begin with.
+// this picker use case - unlike getuser, it never returns anyone's
+// wage/tax fields to begin with.
 export async function fetchHouseholdUsers(): Promise<HouseholdUser[]> {
   const res = await apiFetch('/api/v1/household-users')
   if (!res.ok) throw new Error(`load users failed (${res.status})`)

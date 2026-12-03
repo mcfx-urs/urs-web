@@ -9,13 +9,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { GLASS_BACKGROUND_GRADIENT_CLASS } from '@/lib/glass-style'
 import {
   computeTotals,
+  conditionOn,
   createWorkTimeEntry,
   dailyHoursWorked,
-  fetchWorkSettings,
+  fetchEmploymentConditions,
   fetchWorkTimeEntries,
   formatHours,
   formatSignedHours,
   updateWorkTimeEntry,
+  type EmploymentCondition,
   type WorkTimeEntry,
 } from '@/lib/worktime'
 
@@ -34,7 +36,7 @@ export default function WorkTimeEntryFormPage() {
     queryFn: fetchWorkTimeEntries,
     enabled: isEditing,
   })
-  const { data: settings } = useQuery({ queryKey: ['worktime-settings'], queryFn: fetchWorkSettings })
+  const { data: conditions } = useQuery({ queryKey: ['employment-conditions'], queryFn: fetchEmploymentConditions })
   const existing = entries?.find((e) => e.work_time_entry_id === id)
 
   if (isEditing && isLoading) {
@@ -62,12 +64,12 @@ export default function WorkTimeEntryFormPage() {
     <EntryForm
       key={existing?.work_time_entry_id ?? 'new'}
       existing={existing}
-      userDefaultTargetHours={settings?.default_daily_target_hours ?? ''}
+      conditions={conditions ?? []}
     />
   )
 }
 
-function EntryForm({ existing, userDefaultTargetHours }: { existing?: WorkTimeEntry; userDefaultTargetHours: string }) {
+function EntryForm({ existing, conditions }: { existing?: WorkTimeEntry; conditions: EmploymentCondition[] }) {
   const isEditing = Boolean(existing)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -136,7 +138,7 @@ function EntryForm({ existing, userDefaultTargetHours }: { existing?: WorkTimeEn
             breaks.filter((b) => b.start && b.end).map((b) => ({ start: `${b.start}:00`, end: `${b.end}:00` })),
           ),
           targetDailyHours,
-          userDefaultTargetHours,
+          conditionOn(conditions, date)?.dailyTargetHours ?? '',
         )
       : null
 

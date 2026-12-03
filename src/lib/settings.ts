@@ -9,10 +9,8 @@ export type UserProfile = {
   user_default_vehicle_id: string
 }
 
-// getuser is scoped server-side to the caller's own row - same endpoint
-// worktime.ts's fetchWorkSettings() already calls with its own narrower
-// projection; each lib file reads only the fields it needs, matching this
-// codebase's existing convention rather than sharing one combined type.
+// getuser is scoped server-side to the caller's own row; this reads only
+// the profile fields it needs.
 export async function fetchUserProfile(): Promise<UserProfile> {
   const res = await apiFetch('/api/v1/getuser')
   if (!res.ok) throw new Error(`load profile failed (${res.status})`)

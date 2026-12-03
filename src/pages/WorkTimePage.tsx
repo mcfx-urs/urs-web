@@ -11,8 +11,9 @@ import {
   clearMonthOverride,
   computeMonthlySummary,
   deleteWorkTimeEntry,
+  entryTotals,
+  fetchEmploymentConditions,
   fetchMonthOverrides,
-  fetchWorkSettings,
   fetchWorkTimeEntries,
   formatHours,
   formatSignedHours,
@@ -53,7 +54,7 @@ export default function WorkTimePage() {
 
   const { data: entries, isLoading } = useQuery({ queryKey: ['worktime-entries'], queryFn: fetchWorkTimeEntries })
   const { data: overrides } = useQuery({ queryKey: ['worktime-overrides'], queryFn: fetchMonthOverrides })
-  const { data: settings } = useQuery({ queryKey: ['worktime-settings'], queryFn: fetchWorkSettings })
+  const { data: conditions } = useQuery({ queryKey: ['employment-conditions'], queryFn: fetchEmploymentConditions })
 
   const deleteMutation = useMutation({
     mutationFn: deleteWorkTimeEntry,
@@ -78,23 +79,12 @@ export default function WorkTimePage() {
         entries ?? [],
         year,
         month,
-        settings?.employment_percent ?? '',
-        settings?.default_daily_target_hours ?? '',
-        settings?.hourly_wage ?? '',
-        settings?.wageRules ?? {
-          vacation_pay_surcharge_percent: '',
-          holiday_surcharge_percent: '',
-          thirteenth_month_surcharge_percent: '',
-          ahv_iv_eo_deduction_percent: '',
-          alv_deduction_percent: '',
-          suva_nbu_deduction_percent: '',
-          ktg_deduction_percent: '',
-        },
+        conditions ?? [],
         currentOverride?.work_time_month_override_days_worked ?? '',
         bvgForMonth,
         isCurrentMonth,
       ),
-    [entries, year, month, settings, currentOverride, bvgForMonth, isCurrentMonth],
+    [entries, year, month, conditions, currentOverride, bvgForMonth, isCurrentMonth],
   )
 
   function shiftMonth(delta: number) {
@@ -163,8 +153,7 @@ export default function WorkTimePage() {
 
         <div className="flex flex-col gap-3">
           {monthEntries.map((entry) => {
-            const overUnder = parseFloat(entry.over_undertime_hours)
-            const hasOverUnder = !Number.isNaN(overUnder)
+            const overUnder = entryTotals(entry, conditions ?? []).overUndertimeHours
             return (
               <div key={entry.work_time_entry_id} className={`rounded-xl p-4 ${GLASS_CARD_CLASS}`}>
                 <div className="flex items-center justify-between gap-3">
@@ -180,7 +169,7 @@ export default function WorkTimePage() {
                   <span className="text-sm text-muted-foreground">
                     {entry.work_time_entry_work_start.slice(0, 5)} – {entry.work_time_entry_work_end.slice(0, 5)}
                   </span>
-                  {hasOverUnder && (
+                  {overUnder !== null && (
                     <span className={`text-sm ${overUnder < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
                       {formatSignedHours(overUnder)}
                     </span>
@@ -238,7 +227,7 @@ export default function WorkTimePage() {
       <Dialog open={wageBreakdownOpen} onOpenChange={setWageBreakdownOpen}>
         {summary.wageBreakdown && (
           <DialogContent>
-            <WageBreakdownContent breakdown={summary.wageBreakdown} hourlyWage={settings?.hourly_wage ?? ''} actualHours={summary.actualHours} />
+            <WageBreakdownContent breakdown={summary.wageBreakdown} />
           </DialogContent>
         )}
       </Dialog>
@@ -373,19 +362,30 @@ const LINE_ITEM_LABELS: Record<string, string> = {
   bvg: 'BVG',
 }
 
-function WageBreakdownContent({ breakdown, hourlyWage, actualHours }: { breakdown: WageBreakdown; hourlyWage: string; actualHours: number }) {
+function WageBreakdownContent({ breakdown }: { breakdown: WageBreakdown }) {
   return (
     <>
       <DialogHeader>
         <DialogTitle>Wage breakdown</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-1.5 text-sm">
-        <Row label="Base wage" detail={`${formatHours(actualHours)} h × CHF ${hourlyWage}/h`} amount={breakdown.baseWage} />
+        {breakdown.baseWageLines.map((line) => (
+          <Row
+            key={line.hourlyWage}
+            label="Base wage"
+            detail={`${formatHours(line.hours)} h × CHF ${line.hourlyWage}/h`}
+            amount={line.amount}
+          />
+        ))}
         {breakdown.mealAllowanceDays > 0 && (
           <Row label={`Meal allowance (${breakdown.mealAllowanceDays} × CHF 18.–)`} amount={breakdown.mealAllowanceAmount} />
         )}
         {breakdown.surcharges.map((item) => (
-          <Row key={item.type} label={`${LINE_ITEM_LABELS[item.type]} (${item.percent}%)`} amount={item.amount} />
+          <Row
+            key={item.type}
+            label={item.percent !== null ? `${LINE_ITEM_LABELS[item.type]} (${item.percent}%)` : LINE_ITEM_LABELS[item.type]}
+            amount={item.amount}
+          />
         ))}
         <TotalRow label="Gross" amount={breakdown.gross} />
         {breakdown.deductions.map((item) => (
