@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-03
+
 ### Added
 
 - Assets: list with total value and category/status filter, creation form with an optional first purchase, and an edit page with editable components and comments (#31)
