@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Assets: list with total value and category/status filter, creation form with an optional first purchase, and an edit page with editable components and comments (#31)
+
 ### Changed
 
 - Work time: hourly wage, employment percent, daily target hours and wage rates are a dated history in the work time settings; every day is calculated with the conditions valid on its date, and a month that spans a wage change shows one base wage line per hourly wage (#44)

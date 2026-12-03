@@ -1,4 +1,5 @@
 import {
+  AssetsIcon,
   BakingIcon,
   BeerIcon,
   ChoresIcon,
@@ -35,6 +36,7 @@ const FEATURES = [
   { name: 'Baking', icon: BakingIcon, href: '/baking' },
   { name: 'Vehicles', icon: VehicleIcon, href: '/vehicles' },
   { name: 'Vehicle Service', icon: ServiceIcon, href: '/service' },
+  { name: 'Assets', icon: AssetsIcon, href: '/assets' },
   { name: 'Settings', icon: GearIcon, href: '/settings' },
 ]
 

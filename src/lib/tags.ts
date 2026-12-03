@@ -16,3 +16,10 @@ export async function fetchTags(): Promise<Tag[]> {
   const res = await apiFetch('/api/v1/tags')
   return json(res, 'load tags')
 }
+
+// One domain's own tag pool (for example the asset pool, separate from the
+// Notes/Kanban one), name + color.
+export async function fetchTagPool(domain: 'note' | 'kanban' | 'asset' | 'store'): Promise<Tag[]> {
+  const res = await apiFetch(`/api/v1/tags?domain=${domain}`)
+  return json(res, 'load tags')
+}

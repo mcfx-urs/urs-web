@@ -147,3 +147,12 @@ export function JournalIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+export function AssetsIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M3 12V4h8l10 10-8 8Z" />
+      <circle cx="7.5" cy="8.5" r="1.5" />
+    </svg>
+  )
+}
