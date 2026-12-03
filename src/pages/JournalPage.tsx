@@ -9,12 +9,14 @@ import { Label } from '@/components/ui/label'
 import {
   createJournalDomain,
   createJournalEvent,
+  deleteJournalEvent,
   fetchJournalDomains,
   fetchJournalEvents,
   fetchJournalTypes,
   type JournalDomain,
   type JournalEvent,
   type JournalType,
+  updateJournalEvent,
 } from '@/lib/journal'
 import { formatDateISO, isoWeekNumber, parseDateISO } from '@/lib/date-utils'
 import { readableTextColor } from '@/lib/color'
@@ -513,26 +515,34 @@ function FilterDialogContent({
   )
 }
 
+// Creates a new entry, or edits `event` when given (prefilled, saved via PUT,
+// with a Delete button). `activeTypes` must include the edited entry's own type
+// even when it is archived, so the type select can show it.
 export function EntryDialogContent({
   domains,
   activeTypes,
   defaultDate,
+  event,
   onSaved,
 }: {
   domains: JournalDomain[]
   activeTypes: JournalType[]
   defaultDate: string
+  event?: JournalEvent
   onSaved: () => void
 }) {
-  const [domainId, setDomainId] = useState(domains[0]?.journal_domain_id ?? '')
+  const eventType = event ? activeTypes.find((t) => t.tracker_type_id === event.tracker_event_tracker_type_id) : undefined
+  const [domainId, setDomainId] = useState(eventType?.tracker_type_domain_id ?? domains[0]?.journal_domain_id ?? '')
   const typesInDomain = activeTypes.filter((t) => t.tracker_type_domain_id === domainId)
-  const [typeId, setTypeId] = useState(typesInDomain[0]?.tracker_type_id ?? '')
-  const [startDate, setStartDate] = useState(defaultDate)
-  const [endDate, setEndDate] = useState(defaultDate)
-  const [allDay, setAllDay] = useState(false)
-  const [startTime, setStartTime] = useState('09:00')
-  const [endTime, setEndTime] = useState('09:30')
-  const [note, setNote] = useState('')
+  const [typeId, setTypeId] = useState(eventType?.tracker_type_id ?? typesInDomain[0]?.tracker_type_id ?? '')
+  const [startDate, setStartDate] = useState(event?.tracker_event_occurred_on ?? defaultDate)
+  const [endDate, setEndDate] = useState(event?.tracker_event_occurred_on_end || event?.tracker_event_occurred_on || defaultDate)
+  const [allDay, setAllDay] = useState(event ? !event.tracker_event_occurred_at : false)
+  const [startTime, setStartTime] = useState(event ? (event.tracker_event_occurred_at?.slice(0, 5) ?? '09:00') : '09:00')
+  // An existing entry without an end time (e.g. logged from the watch) keeps
+  // an empty end time, so saving it doesn't invent one.
+  const [endTime, setEndTime] = useState(event ? (event.tracker_event_occurred_at_end?.slice(0, 5) ?? '') : '09:30')
+  const [note, setNote] = useState(event?.tracker_event_note ?? '')
 
   const effectiveTypesInDomain = activeTypes.filter((t) => t.tracker_type_domain_id === domainId)
   const effectiveTypeId = effectiveTypesInDomain.some((t) => t.tracker_type_id === typeId)
@@ -540,22 +550,30 @@ export function EntryDialogContent({
     : (effectiveTypesInDomain[0]?.tracker_type_id ?? '')
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      createJournalEvent({
+    mutationFn: async () => {
+      const input = {
         tracker_event_tracker_type_id: effectiveTypeId,
         tracker_event_occurred_on: startDate,
         tracker_event_occurred_on_end: endDate !== startDate ? endDate : undefined,
         tracker_event_occurred_at: allDay ? undefined : startTime,
-        tracker_event_occurred_at_end: allDay ? undefined : endTime,
+        tracker_event_occurred_at_end: allDay || !endTime ? undefined : endTime,
         tracker_event_note: note || undefined,
-      }),
+      }
+      if (event) await updateJournalEvent(event.tracker_event_id, input)
+      else await createJournalEvent(input)
+    },
+    onSuccess: onSaved,
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteJournalEvent(event!.tracker_event_id),
     onSuccess: onSaved,
   })
 
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Log an entry</DialogTitle>
+        <DialogTitle>{event ? 'Edit entry' : 'Log an entry'}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
@@ -640,9 +658,21 @@ export function EntryDialogContent({
           <Input id="entry-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
 
-        <Button onClick={() => saveMutation.mutate()} disabled={!effectiveTypeId || saveMutation.isPending}>
+        <Button
+          onClick={() => saveMutation.mutate()}
+          disabled={!effectiveTypeId || saveMutation.isPending || deleteMutation.isPending}
+        >
           {saveMutation.isPending ? 'Saving...' : 'Save'}
         </Button>
+        {event && (
+          <Button
+            variant="destructive"
+            onClick={() => deleteMutation.mutate()}
+            disabled={saveMutation.isPending || deleteMutation.isPending}
+          >
+            {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+          </Button>
+        )}
       </div>
     </DialogContent>
   )

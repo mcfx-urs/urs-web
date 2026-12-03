@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import TopBar from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import {
-  deleteJournalEvent,
   fetchJournalDomains,
   fetchJournalEvents,
   fetchJournalTypes,
@@ -32,6 +31,8 @@ export default function JournalDayPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [entryOpen, setEntryOpen] = useState(false)
+  // Kept after closing so the dialog doesn't switch to create mode while it fades out.
+  const [editingEvent, setEditingEvent] = useState<JournalEvent | null>(null)
 
   const iso = date ?? ''
   const { data: domains } = useQuery({ queryKey: ['journal-domains'], queryFn: fetchJournalDomains })
@@ -45,10 +46,22 @@ export default function JournalDayPage() {
   const allDayEvents = (events ?? []).filter((e) => !e.tracker_event_occurred_at)
   const timedEvents = (events ?? []).filter((e) => e.tracker_event_occurred_at)
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteJournalEvent(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['journal-events'] }),
-  })
+  // The edited entry's type stays selectable even when it is archived.
+  const editTypes = useMemo(() => {
+    if (!editingEvent) return activeTypes
+    const type = typeById.get(editingEvent.tracker_event_tracker_type_id)
+    return type && !activeTypes.includes(type) ? [...activeTypes, type] : activeTypes
+  }, [editingEvent, activeTypes, typeById])
+
+  function closeEntryDialog() {
+    queryClient.invalidateQueries({ queryKey: ['journal-events'] })
+    setEntryOpen(false)
+  }
+
+  function openEntryDialog(event: JournalEvent | null) {
+    setEditingEvent(event)
+    setEntryOpen(true)
+  }
 
   const dayLabel = iso
     ? parseDateISO(iso).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
@@ -76,7 +89,7 @@ export default function JournalDayPage() {
             </Button>
           </div>
           <h1 className="text-sm font-bold">{dayLabel}</h1>
-          <Button size="sm" onClick={() => setEntryOpen(true)}>
+          <Button size="sm" onClick={() => openEntryDialog(null)}>
             +
           </Button>
         </div>
@@ -86,16 +99,15 @@ export default function JournalDayPage() {
             {allDayEvents.map((event) => {
               const colors = eventColors(event)
               return (
-                <div
+                <button
+                  type="button"
                   key={event.tracker_event_id}
-                  className="flex items-center justify-between rounded px-2 py-1 text-xs font-semibold"
+                  onClick={() => openEntryDialog(event)}
+                  className="rounded px-2 py-1 text-left text-xs font-semibold"
                   style={{ backgroundColor: colors.background, color: colors.text }}
                 >
-                  <span>{eventLabel(event)}</span>
-                  <button type="button" onClick={() => deleteMutation.mutate(event.tracker_event_id)} aria-label="Delete">
-                    ×
-                  </button>
-                </div>
+                  {eventLabel(event)}
+                </button>
               )
             })}
           </div>
@@ -124,7 +136,7 @@ export default function JournalDayPage() {
                 <button
                   type="button"
                   key={event.tracker_event_id}
-                  onClick={() => deleteMutation.mutate(event.tracker_event_id)}
+                  onClick={() => openEntryDialog(event)}
                   className="absolute left-11 right-1 truncate rounded px-1.5 text-left text-[11px] font-semibold"
                   style={{ top: `${top}px`, height: `${height}px`, backgroundColor: colors.background, color: colors.text }}
                 >
@@ -138,13 +150,12 @@ export default function JournalDayPage() {
 
       <Dialog open={entryOpen} onOpenChange={setEntryOpen}>
         <EntryDialogContent
+          key={editingEvent?.tracker_event_id ?? 'new'}
           domains={domains ?? []}
-          activeTypes={activeTypes}
+          activeTypes={editTypes}
           defaultDate={iso}
-          onSaved={() => {
-            queryClient.invalidateQueries({ queryKey: ['journal-events'] })
-            setEntryOpen(false)
-          }}
+          event={editingEvent ?? undefined}
+          onSaved={closeEntryDialog}
         />
       </Dialog>
     </div>
