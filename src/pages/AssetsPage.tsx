@@ -8,10 +8,15 @@ import {
   ASSET_CATEGORIES,
   ASSET_STATUS_LABEL,
   ASSET_STATUSES,
-  deleteAsset,
-  fetchAssets,
+  assetItemSubtitle,
+  assetItemTitle,
+  deleteAssetItem,
+  fetchAssetItems,
+  fetchAssetSets,
   formatChf,
-  type Asset,
+  itemPrice,
+  type AssetItem,
+  type AssetSet,
   type AssetStatus,
 } from '@/lib/assets'
 import { readableTextColor } from '@/lib/color'
@@ -21,50 +26,145 @@ import { fetchTagPool } from '@/lib/tags'
 const SELECT_CLASS =
   'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm'
 
+type Entry = { kind: 'set'; key: string; set: AssetSet; items: AssetItem[] } | { kind: 'item'; key: string; item: AssetItem }
+
+function sortKey(entry: Entry): string {
+  return entry.kind === 'set' ? entry.set.asset_set_name : assetItemTitle(entry.item)
+}
+
+function byTitle(a: AssetItem, b: AssetItem): number {
+  return assetItemTitle(a).localeCompare(assetItemTitle(b), undefined, { sensitivity: 'base' })
+}
+
 export default function AssetsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [categoryFilter, setCategoryFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<AssetStatus | ''>('')
-  const [pendingDelete, setPendingDelete] = useState<Asset | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<AssetItem | null>(null)
 
-  const { data: assets, isLoading, isError } = useQuery({ queryKey: ['assets'], queryFn: fetchAssets })
+  const itemsQuery = useQuery({ queryKey: ['asset-items'], queryFn: fetchAssetItems })
+  const setsQuery = useQuery({ queryKey: ['asset-sets'], queryFn: fetchAssetSets })
   const { data: tagPool } = useQuery({ queryKey: ['tags', 'asset'], queryFn: () => fetchTagPool('asset') })
   const tagColor = useMemo(() => new Map((tagPool ?? []).map((t) => [t.name, t.color])), [tagPool])
 
-  const filtered = (assets ?? []).filter(
-    (a) => (!categoryFilter || a.asset_category === categoryFilter) && (!statusFilter || a.asset_status === statusFilter),
+  const filtering = categoryFilter !== '' || statusFilter !== ''
+  const visible = useMemo(
+    () =>
+      (itemsQuery.data ?? []).filter(
+        (i) => (!categoryFilter || i.asset_item_category === categoryFilter) && (!statusFilter || i.asset_item_status === statusFilter),
+      ),
+    [itemsQuery.data, categoryFilter, statusFilter],
   )
-  const total = filtered.reduce((sum, a) => sum + (Number(a.asset_total_value) || 0), 0)
+
+  // Sets and items without a set are sorted together by their title.
+  const entries = useMemo(() => {
+    const bySet = new Map<string, AssetItem[]>()
+    const loose: AssetItem[] = []
+    for (const item of visible) {
+      if (item.asset_item_set_id) bySet.set(item.asset_item_set_id, [...(bySet.get(item.asset_item_set_id) ?? []), item])
+      else loose.push(item)
+    }
+    const result: Entry[] = []
+    for (const set of setsQuery.data ?? []) {
+      const items = (bySet.get(set.asset_set_id) ?? []).sort(byTitle)
+      if (items.length > 0 || !filtering) result.push({ kind: 'set', key: `s${set.asset_set_id}`, set, items })
+    }
+    for (const item of loose) result.push({ kind: 'item', key: `i${item.asset_item_id}`, item })
+    return result.sort((a, b) => sortKey(a).localeCompare(sortKey(b), undefined, { sensitivity: 'base' }))
+  }, [visible, setsQuery.data, filtering])
+
+  const total = visible.reduce((sum, i) => sum + itemPrice(i), 0)
+  const withoutPrice = visible.filter((i) => i.asset_item_price == null).length
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteAsset(id),
+    mutationFn: (id: string) => deleteAssetItem(id),
     onSuccess: () => {
       setPendingDelete(null)
-      queryClient.invalidateQueries({ queryKey: ['assets'] })
+      queryClient.invalidateQueries({ queryKey: ['asset-items'] })
+      queryClient.invalidateQueries({ queryKey: ['asset-sets'] })
     },
   })
+
+  const isLoading = itemsQuery.isLoading || setsQuery.isLoading
+  const isError = itemsQuery.isError || setsQuery.isError
+
+  const itemRow = (item: AssetItem, nested: boolean) => (
+    <div
+      key={item.asset_item_id}
+      role="button"
+      tabIndex={0}
+      onClick={() => navigate(`/assets/${item.asset_item_id}`)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') navigate(`/assets/${item.asset_item_id}`)
+      }}
+      className={`cursor-pointer transition-colors hover:bg-muted/40 ${nested ? 'border-t border-border px-4 py-3' : `rounded-xl p-4 ${GLASS_CARD_CLASS}`}`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-bold">{assetItemTitle(item)}</div>
+          <div className="text-xs text-muted-foreground">
+            {[assetItemSubtitle(item), item.asset_item_category, item.asset_item_location].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {item.asset_item_status !== 'active' && (
+            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+              {ASSET_STATUS_LABEL.get(item.asset_item_status) ?? item.asset_item_status}
+            </span>
+          )}
+          <span className="text-sm font-bold">{item.asset_item_price == null ? '-' : formatChf(item.asset_item_price)}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={(e) => {
+              e.stopPropagation()
+              setPendingDelete(item)
+            }}
+          >
+            Delete
+          </Button>
+        </div>
+      </div>
+      {item.tags.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {item.tags.map((tag) => {
+            const color = tagColor.get(tag.name)
+            return (
+              <span
+                key={tag.name}
+                className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                style={color ? { backgroundColor: color, color: readableTextColor(color) } : undefined}
+              >
+                {tag.name}
+              </span>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div className={`min-h-svh bg-background ${GLASS_BACKGROUND_GRADIENT_CLASS}`}>
       <TopBar />
       <main className="mx-auto max-w-4xl px-6 py-10">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex items-center justify-between gap-2">
           <h1 className="text-base font-bold">Assets</h1>
-          <Link to="/assets/new">
-            <Button>Add asset</Button>
-          </Link>
+          <div className="flex gap-2">
+            <Link to="/assets/sets/new">
+              <Button variant="outline">Add set</Button>
+            </Link>
+            <Link to="/assets/new">
+              <Button>Add item</Button>
+            </Link>
+          </div>
         </div>
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <CategoryChip label="All" selected={categoryFilter === ''} onClick={() => setCategoryFilter('')} />
           {ASSET_CATEGORIES.map((category) => (
-            <CategoryChip
-              key={category}
-              label={category}
-              selected={categoryFilter === category}
-              onClick={() => setCategoryFilter(category)}
-            />
+            <CategoryChip key={category} label={category} selected={categoryFilter === category} onClick={() => setCategoryFilter(category)} />
           ))}
           <div className="ml-auto w-40">
             <select
@@ -85,85 +185,72 @@ export default function AssetsPage() {
 
         <div className={`mb-6 flex items-center justify-between rounded-xl px-4 py-3 ${GLASS_CARD_CLASS}`}>
           <span className="text-sm text-muted-foreground">
-            Total value{filtered.length > 0 ? ` (${filtered.length} ${filtered.length === 1 ? 'asset' : 'assets'})` : ''}
+            Total value{visible.length > 0 ? ` (${visible.length} ${visible.length === 1 ? 'item' : 'items'})` : ''}
+            {withoutPrice > 0 && ` · ${withoutPrice} without price`}
           </span>
           <span className="text-base font-bold">{formatChf(total)}</span>
         </div>
 
         {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
         {isError && <p className="text-sm text-destructive">Could not load assets.</p>}
-        {!isLoading && !isError && filtered.length === 0 && (
-          <p className="text-sm text-muted-foreground">{(assets ?? []).length === 0 ? 'No assets yet.' : 'No assets match the filter.'}</p>
+        {!isLoading && !isError && entries.length === 0 && (
+          <p className="text-sm text-muted-foreground">{filtering ? 'No items match the filter.' : 'No assets yet.'}</p>
         )}
 
         <div className="flex flex-col gap-3">
-          {filtered.map((asset) => (
-            <div
-              key={asset.asset_id}
-              role="button"
-              tabIndex={0}
-              onClick={() => navigate(`/assets/${asset.asset_id}`)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') navigate(`/assets/${asset.asset_id}`)
-              }}
-              className={`cursor-pointer rounded-xl p-4 transition-colors hover:bg-muted/40 ${GLASS_CARD_CLASS}`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold">{asset.asset_name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {asset.asset_category}
-                    {asset.asset_location ? ` · ${asset.asset_location}` : ''}
-                    {` · ${asset.components.length} ${asset.components.length === 1 ? 'component' : 'components'}`}
+          {entries.map((entry) =>
+            entry.kind === 'item' ? (
+              itemRow(entry.item, false)
+            ) : (
+              <div key={entry.key} className={`overflow-hidden rounded-xl ${GLASS_CARD_CLASS}`}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/assets/sets/${entry.set.asset_set_id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') navigate(`/assets/sets/${entry.set.asset_set_id}`)
+                  }}
+                  className="flex cursor-pointer items-center justify-between gap-3 bg-muted/30 px-4 py-3 transition-colors hover:bg-muted/50"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold">{entry.set.asset_set_name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Set · {entry.items.length} {entry.items.length === 1 ? 'item' : 'items'}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    {entry.set.asset_set_status !== 'active' && (
+                      <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                        {ASSET_STATUS_LABEL.get(entry.set.asset_set_status) ?? entry.set.asset_set_status}
+                      </span>
+                    )}
+                    <span className="text-sm font-bold">{formatChf(entry.items.reduce((s, i) => s + itemPrice(i), 0))}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        navigate(`/assets/new?set=${entry.set.asset_set_id}`)
+                      }}
+                    >
+                      + Item
+                    </Button>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  {asset.asset_status !== 'active' && (
-                    <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                      {ASSET_STATUS_LABEL.get(asset.asset_status) ?? asset.asset_status}
-                    </span>
-                  )}
-                  <span className="text-sm font-bold">{formatChf(asset.asset_total_value)}</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setPendingDelete(asset)
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </div>
+                {entry.items.map((item) => itemRow(item, true))}
               </div>
-              {asset.tags.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {asset.tags.map((tag) => {
-                    const color = tagColor.get(tag.name)
-                    return (
-                      <span
-                        key={tag.name}
-                        className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                        style={color ? { backgroundColor: color, color: readableTextColor(color) } : undefined}
-                      >
-                        {tag.name}
-                      </span>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          ))}
+            ),
+          )}
         </div>
       </main>
 
       <Dialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
         <DialogContent>
-          <DialogTitle>Delete this asset?</DialogTitle>
+          <DialogTitle>Delete this item?</DialogTitle>
           <DialogDescription>
-            {pendingDelete?.asset_name} and all its components and comments will be removed. This cannot be undone.
+            {pendingDelete && assetItemTitle(pendingDelete)} and its comments will be removed. This cannot be undone.
           </DialogDescription>
-          {deleteMutation.isError && <p className="text-sm text-destructive">Could not delete the asset.</p>}
+          {deleteMutation.isError && <p className="text-sm text-destructive">Could not delete the item.</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingDelete(null)}>
               Cancel
@@ -171,7 +258,7 @@ export default function AssetsPage() {
             <Button
               variant="destructive"
               disabled={deleteMutation.isPending}
-              onClick={() => pendingDelete && deleteMutation.mutate(pendingDelete.asset_id)}
+              onClick={() => pendingDelete && deleteMutation.mutate(pendingDelete.asset_item_id)}
             >
               {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
             </Button>

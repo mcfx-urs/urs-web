@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
 import AboutPage from '@/pages/AboutPage'
 import AssetFormPage from '@/pages/AssetFormPage'
+import AssetSetPage from '@/pages/AssetSetPage'
 import AssetsPage from '@/pages/AssetsPage'
 import BakingHistoryPage from '@/pages/BakingHistoryPage'
 import BakingHubPage from '@/pages/BakingHubPage'
@@ -101,6 +102,8 @@ function App() {
       <Route path="/assets" element={<AssetsPage />} />
       <Route path="/assets/new" element={<AssetFormPage />} />
       <Route path="/assets/:id" element={<AssetFormPage />} />
+      <Route path="/assets/sets/new" element={<AssetSetPage />} />
+      <Route path="/assets/sets/:id" element={<AssetSetPage />} />
       <Route path="/about" element={<AboutPage />} />
     </Routes>
   )

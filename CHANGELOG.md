@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Assets: items with brand, model, description, optional price and an optional set replace assets with components; the list groups items by set with loose items sorted in between, the set header shows status and the sum of the visible items, and the total shows how many items have no price (#46)
+
+### Added
+
+- Assets: set page with name, description, comments, "+ Item" and a delete dialog that keeps or deletes the items; the item form has a set picker with "New set…", brand and dealer suggestions and a Duplicate button (#46)
+
 ## [1.9.0] - 2026-12-03
 
 ### Added
