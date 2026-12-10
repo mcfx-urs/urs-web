@@ -76,6 +76,7 @@ export default function AssetFormPage() {
         existing={existing}
         template={template}
         presetSetId={searchParams.get('set') ?? ''}
+        returnSetId={searchParams.get('returnSet') ?? ''}
         items={itemsQuery.data ?? []}
         sets={setsQuery.data ?? []}
         tagPool={tagPool ?? []}
@@ -91,6 +92,7 @@ function ItemForm({
   existing,
   template,
   presetSetId,
+  returnSetId,
   items,
   sets,
   tagPool,
@@ -98,6 +100,8 @@ function ItemForm({
   existing?: AssetItem
   template?: AssetItem
   presetSetId: string
+  // Set page the form was opened from; save and cancel return there instead of the overview.
+  returnSetId: string
   items: AssetItem[]
   sets: AssetSet[]
   tagPool: Tag[]
@@ -106,6 +110,7 @@ function ItemForm({
   const source = existing ?? template
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const returnTo = returnSetId ? `/assets/sets/${returnSetId}` : '/assets'
 
   const [setId, setSetId] = useState(source?.asset_item_set_id ?? presetSetId)
   const [newSetName, setNewSetName] = useState('')
@@ -184,7 +189,7 @@ function ItemForm({
       queryClient.invalidateQueries({ queryKey: ['asset-items'] })
       queryClient.invalidateQueries({ queryKey: ['asset-sets'] })
       queryClient.invalidateQueries({ queryKey: ['tags', 'asset'] })
-      navigate('/assets')
+      navigate(returnTo)
     },
   })
 
@@ -198,7 +203,7 @@ function ItemForm({
       <div className="mb-6 flex items-center justify-between gap-3">
         <h1 className="text-base font-bold">{isEditing ? 'Edit item' : 'New item'}</h1>
         {existing && (
-          <Button variant="outline" onClick={() => navigate(`/assets/new?from=${existing.asset_item_id}`)}>
+          <Button variant="outline" onClick={() => navigate(`/assets/new?from=${existing.asset_item_id}${returnSetId ? `&returnSet=${returnSetId}` : ''}`)}>
             Duplicate
           </Button>
         )}
@@ -346,7 +351,7 @@ function ItemForm({
           <Button type="submit" disabled={!isValid || mutation.isPending}>
             {mutation.isPending ? 'Saving...' : 'Save'}
           </Button>
-          <Button type="button" variant="outline" onClick={() => navigate('/assets')}>
+          <Button type="button" variant="outline" onClick={() => navigate(returnTo)}>
             Cancel
           </Button>
         </div>

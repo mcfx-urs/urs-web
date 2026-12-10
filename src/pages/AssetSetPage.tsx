@@ -195,7 +195,7 @@ function SetItems({ set, items }: { set: AssetSet; items: AssetItem[] }) {
     <section className="mb-8">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-bold">Items</h2>
-        <Button size="sm" variant="outline" onClick={() => navigate(`/assets/new?set=${set.asset_set_id}`)}>
+        <Button size="sm" variant="outline" onClick={() => navigate(`/assets/new?set=${set.asset_set_id}&returnSet=${set.asset_set_id}`)}>
           + Item
         </Button>
       </div>
@@ -206,9 +206,9 @@ function SetItems({ set, items }: { set: AssetSet; items: AssetItem[] }) {
             key={item.asset_item_id}
             role="button"
             tabIndex={0}
-            onClick={() => navigate(`/assets/${item.asset_item_id}`)}
+            onClick={() => navigate(`/assets/${item.asset_item_id}?returnSet=${set.asset_set_id}`)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') navigate(`/assets/${item.asset_item_id}`)
+              if (e.key === 'Enter') navigate(`/assets/${item.asset_item_id}?returnSet=${set.asset_set_id}`)
             }}
             className="flex cursor-pointer items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0 hover:bg-muted/40"
           >

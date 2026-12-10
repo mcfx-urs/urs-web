@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronRightIcon } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import TopBar from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ import {
 } from '@/lib/assets'
 import { readableTextColor } from '@/lib/color'
 import { GLASS_BACKGROUND_GRADIENT_CLASS, GLASS_CARD_CLASS } from '@/lib/glass-style'
+import { useSessionState } from '@/lib/session-state'
 import { fetchTagPool } from '@/lib/tags'
 
 const SELECT_CLASS =
@@ -39,8 +41,9 @@ function byTitle(a: AssetItem, b: AssetItem): number {
 export default function AssetsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState<AssetStatus | ''>('')
+  const [categoryFilter, setCategoryFilter] = useSessionState('assets.categoryFilter', '')
+  const [statusFilter, setStatusFilter] = useSessionState<AssetStatus | ''>('assets.statusFilter', '')
+  const [expandedSets, setExpandedSets] = useSessionState<string[]>('assets.expandedSets', [])
   const [pendingDelete, setPendingDelete] = useState<AssetItem | null>(null)
 
   const itemsQuery = useQuery({ queryKey: ['asset-items'], queryFn: fetchAssetItems })
@@ -85,6 +88,10 @@ export default function AssetsPage() {
       queryClient.invalidateQueries({ queryKey: ['asset-sets'] })
     },
   })
+
+  function toggleSet(setId: string) {
+    setExpandedSets((prev) => (prev.includes(setId) ? prev.filter((id) => id !== setId) : [...prev, setId]))
+  }
 
   const isLoading = itemsQuery.isLoading || setsQuery.isLoading
   const isError = itemsQuery.isError || setsQuery.isError
@@ -145,6 +152,60 @@ export default function AssetsPage() {
     </div>
   )
 
+  const setCard = (set: AssetSet, items: AssetItem[]) => {
+    const expanded = expandedSets.includes(set.asset_set_id)
+    return (
+      <div key={set.asset_set_id} className={`overflow-hidden rounded-xl ${GLASS_CARD_CLASS}`}>
+        <div className="flex items-stretch bg-muted/30">
+          <button
+            type="button"
+            aria-label={expanded ? 'Collapse set' : 'Expand set'}
+            aria-expanded={expanded}
+            onClick={() => toggleSet(set.asset_set_id)}
+            className="flex shrink-0 items-center pl-3 pr-1 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          >
+            <ChevronRightIcon className={`size-4 transition-transform ${expanded ? 'rotate-90' : ''}`} />
+          </button>
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => navigate(`/assets/sets/${set.asset_set_id}`)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') navigate(`/assets/sets/${set.asset_set_id}`)
+            }}
+            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-3 pl-2 pr-4 transition-colors hover:bg-muted/50"
+          >
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold">{set.asset_set_name}</div>
+              <div className="text-xs text-muted-foreground">
+                Set · {items.length} {items.length === 1 ? 'item' : 'items'}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              {set.asset_set_status !== 'active' && (
+                <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                  {ASSET_STATUS_LABEL.get(set.asset_set_status) ?? set.asset_set_status}
+                </span>
+              )}
+              <span className="text-sm font-bold">{formatChf(items.reduce((s, i) => s + itemPrice(i), 0))}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  navigate(`/assets/new?set=${set.asset_set_id}`)
+                }}
+              >
+                + Item
+              </Button>
+            </div>
+          </div>
+        </div>
+        {expanded && items.map((item) => itemRow(item, true))}
+      </div>
+    )
+  }
+
   return (
     <div className={`min-h-svh bg-background ${GLASS_BACKGROUND_GRADIENT_CLASS}`}>
       <TopBar />
@@ -202,43 +263,7 @@ export default function AssetsPage() {
             entry.kind === 'item' ? (
               itemRow(entry.item, false)
             ) : (
-              <div key={entry.key} className={`overflow-hidden rounded-xl ${GLASS_CARD_CLASS}`}>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => navigate(`/assets/sets/${entry.set.asset_set_id}`)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') navigate(`/assets/sets/${entry.set.asset_set_id}`)
-                  }}
-                  className="flex cursor-pointer items-center justify-between gap-3 bg-muted/30 px-4 py-3 transition-colors hover:bg-muted/50"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-bold">{entry.set.asset_set_name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      Set · {entry.items.length} {entry.items.length === 1 ? 'item' : 'items'}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    {entry.set.asset_set_status !== 'active' && (
-                      <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                        {ASSET_STATUS_LABEL.get(entry.set.asset_set_status) ?? entry.set.asset_set_status}
-                      </span>
-                    )}
-                    <span className="text-sm font-bold">{formatChf(entry.items.reduce((s, i) => s + itemPrice(i), 0))}</span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        navigate(`/assets/new?set=${entry.set.asset_set_id}`)
-                      }}
-                    >
-                      + Item
-                    </Button>
-                  </div>
-                </div>
-                {entry.items.map((item) => itemRow(item, true))}
-              </div>
+              setCard(entry.set, entry.items)
             ),
           )}
         </div>

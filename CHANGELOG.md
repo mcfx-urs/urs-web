@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Assets: sets in the list are collapsed by default and remember being expanded for the browser session, category and status filters persist for the session, and saving or cancelling an item opened from a set page returns to that set (#47)
+
 ## [1.10.0] - 2026-12-08
 
 ### Changed
