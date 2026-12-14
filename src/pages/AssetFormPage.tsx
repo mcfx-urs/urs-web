@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode }
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { XIcon } from 'lucide-react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import AssetAttachments from '@/components/AssetAttachments'
 import AssetComments from '@/components/AssetComments'
 import TopBar from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
@@ -86,6 +87,11 @@ export default function AssetFormPage() {
         sets={setsQuery.data ?? []}
         tagPool={tagPool ?? []}
       />
+      {existing ? (
+        <AssetAttachments itemId={existing.asset_item_id} />
+      ) : (
+        <p className="mb-8 text-sm text-muted-foreground">Receipts can be added once the item is saved.</p>
+      )}
       {existing && (
         <AssetComments parentId={existing.asset_item_id} comments={existing.comments} api={assetItemComments} queryKey={['asset-items']} />
       )}

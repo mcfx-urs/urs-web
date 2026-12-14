@@ -308,7 +308,7 @@ export default function AssetsPage() {
         <DialogContent>
           <DialogTitle>Delete this item?</DialogTitle>
           <DialogDescription>
-            {pendingDelete && assetItemTitle(pendingDelete)} and its comments and warranty reminder will be removed. This cannot be undone.
+            {pendingDelete && assetItemTitle(pendingDelete)} and its comments, receipts and warranty reminder will be removed. This cannot be undone.
           </DialogDescription>
           {deleteMutation.isError && <p className="text-sm text-destructive">Could not delete the item.</p>}
           <DialogFooter>

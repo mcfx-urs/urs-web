@@ -237,3 +237,60 @@ function commentApi(path: string): AssetCommentApi {
 export const assetItemComments = commentApi('/api/v1/asset-item-comment')
 export const assetSetComments = commentApi('/api/v1/asset-set-comment')
 
+// Attachments (receipts) of asset items.
+
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+export const ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+export const ATTACHMENT_ACCEPT = ATTACHMENT_TYPES.join(',')
+
+export type Attachment = {
+  attachment_id: string
+  attachment_user_id: string
+  attachment_entity_type: string
+  attachment_entity_id: string
+  attachment_file_name: string
+  attachment_mime_type: string
+  attachment_size: number
+  created_at: string
+  updated_at: string
+}
+
+/** Why file cannot be attached, or null when it can; the backend checks again by content. */
+export function attachmentRejection(file: File): string | null {
+  if (file.type && !ATTACHMENT_TYPES.includes(file.type)) return `${file.name}: only JPEG, PNG, WebP or PDF`
+  if (file.size > ATTACHMENT_MAX_BYTES) return `${file.name}: larger than 10 MB`
+  if (file.size === 0) return `${file.name}: empty file`
+  return null
+}
+
+export async function fetchItemAttachments(itemId: string): Promise<Attachment[]> {
+  return json(await apiFetch(`/api/v1/attachment?entity_type=asset_item&entity_id=${encodeURIComponent(itemId)}`), 'load attachments')
+}
+
+/** Uploads file to the item; a rejection by the backend throws with its reason. */
+export async function uploadItemAttachment(itemId: string, file: File): Promise<Attachment> {
+  const body = new FormData()
+  body.append('entity_type', 'asset_item')
+  body.append('entity_id', itemId)
+  body.append('file', file, file.name || 'pasted-image')
+  const res = await apiFetch('/api/v1/attachment', { method: 'POST', body })
+  if (!res.ok) {
+    const reason = await res
+      .json()
+      .then((b: { error?: string }) => b.error)
+      .catch(() => undefined)
+    throw new Error(`${file.name || 'File'}: ${reason ?? `upload failed (${res.status})`}`)
+  }
+  return res.json()
+}
+
+export async function deleteAttachment(id: string): Promise<void> {
+  return noContent(await apiFetch(`/api/v1/attachment/${id}`, { method: 'DELETE' }), 'delete attachment')
+}
+
+/** The file of an attachment as a blob; the download needs the access token, so it cannot be a plain link. */
+export async function fetchAttachmentBlob(id: string): Promise<Blob> {
+  const res = await apiFetch(`/api/v1/attachment/${id}/file`)
+  if (!res.ok) throw new Error(`load attachment failed (${res.status})`)
+  return res.blob()
+}

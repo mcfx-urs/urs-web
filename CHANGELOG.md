@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Assets: "warranty until" date on items with shortcuts from the purchase date, an optional reminder a chosen number of days before it ends, and a list of items whose warranty ends within 60 days (#51)
+- Assets: receipts on items: images shown as thumbnails and PDFs as file entries, opened in a new tab, added by file picker, drag and drop or pasting an image, deleted from the item form (#50)
 
 ## [1.11.0] - 2026-12-10
 
