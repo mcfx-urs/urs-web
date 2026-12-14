@@ -15,12 +15,17 @@ import {
   fetchAssetItems,
   fetchAssetSets,
   formatChf,
+  formatDateCH,
   itemPrice,
+  WARRANTY_SOON_DAYS,
+  warrantyDaysLeft,
+  warrantyEndingSoon,
   type AssetItem,
   type AssetSet,
   type AssetStatus,
 } from '@/lib/assets'
 import { readableTextColor } from '@/lib/color'
+import { formatDateISO } from '@/lib/date-utils'
 import { GLASS_BACKGROUND_GRADIENT_CLASS, GLASS_CARD_CLASS } from '@/lib/glass-style'
 import { useSessionState } from '@/lib/session-state'
 import { fetchTagPool } from '@/lib/tags'
@@ -77,6 +82,10 @@ export default function AssetsPage() {
     return result.sort((a, b) => sortKey(a).localeCompare(sortKey(b), undefined, { sensitivity: 'base' }))
   }, [visible, setsQuery.data, filtering])
 
+  const todayIso = formatDateISO(new Date())
+  const endingSoon = useMemo(() => warrantyEndingSoon(itemsQuery.data ?? [], todayIso), [itemsQuery.data, todayIso])
+  const endingSoonIds = useMemo(() => new Set(endingSoon.map((i) => i.asset_item_id)), [endingSoon])
+
   const total = visible.reduce((sum, i) => sum + itemPrice(i), 0)
   const withoutPrice = visible.filter((i) => i.asset_item_price == null).length
 
@@ -115,6 +124,11 @@ export default function AssetsPage() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
+          {endingSoonIds.has(item.asset_item_id) && item.asset_item_warranty_until && (
+            <span className="rounded-full border border-amber-500 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400">
+              Warranty ends {formatDateCH(item.asset_item_warranty_until)}
+            </span>
+          )}
           {item.asset_item_status !== 'active' && (
             <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
               {ASSET_STATUS_LABEL.get(item.asset_item_status) ?? item.asset_item_status}
@@ -252,6 +266,27 @@ export default function AssetsPage() {
           <span className="text-base font-bold">{formatChf(total)}</span>
         </div>
 
+        {endingSoon.length > 0 && (
+          <div className={`mb-6 rounded-xl px-4 py-3 ${GLASS_CARD_CLASS}`}>
+            <div className="mb-2 text-sm font-bold">Warranty ending within {WARRANTY_SOON_DAYS} days</div>
+            <ul className="flex flex-col gap-1">
+              {endingSoon.map((item) => {
+                const left = warrantyDaysLeft(item, todayIso) ?? 0
+                return (
+                  <li key={item.asset_item_id}>
+                    <Link to={`/assets/${item.asset_item_id}`} className="flex justify-between gap-3 text-sm hover:underline">
+                      <span className="truncate">{assetItemTitle(item)}</span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {formatDateCH(item.asset_item_warranty_until ?? '')} · {left === 0 ? 'today' : left === 1 ? 'in 1 day' : `in ${left} days`}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
         {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
         {isError && <p className="text-sm text-destructive">Could not load assets.</p>}
         {!isLoading && !isError && entries.length === 0 && (
@@ -273,7 +308,7 @@ export default function AssetsPage() {
         <DialogContent>
           <DialogTitle>Delete this item?</DialogTitle>
           <DialogDescription>
-            {pendingDelete && assetItemTitle(pendingDelete)} and its comments will be removed. This cannot be undone.
+            {pendingDelete && assetItemTitle(pendingDelete)} and its comments and warranty reminder will be removed. This cannot be undone.
           </DialogDescription>
           {deleteMutation.isError && <p className="text-sm text-destructive">Could not delete the item.</p>}
           <DialogFooter>

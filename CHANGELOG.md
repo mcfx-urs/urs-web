@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Assets: "warranty until" date on items with shortcuts from the purchase date, an optional reminder a chosen number of days before it ends, and a list of items whose warranty ends within 60 days (#51)
+
 ## [1.11.0] - 2026-12-10
 
 ### Changed

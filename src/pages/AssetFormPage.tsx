@@ -8,9 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
+  addMonthsISO,
   ASSET_CATEGORIES,
   ASSET_STATUSES,
   assetItemComments,
+  DEFAULT_WARRANTY_REMINDER_DAYS,
   createAssetItem,
   createAssetSet,
   fetchAssetItems,
@@ -29,6 +31,9 @@ import { fetchTagPool, type Tag } from '@/lib/tags'
 
 const SELECT_CLASS =
   'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm'
+
+// Warranty lengths offered as a shortcut from the purchase date.
+const WARRANTY_MONTHS = [12, 24, 36, 60]
 
 // Value of the set picker option that creates a new set on save.
 const NEW_SET = '__new__'
@@ -120,6 +125,9 @@ function ItemForm({
   const [price, setPrice] = useState(source?.asset_item_price ?? '')
   const [purchaseDate, setPurchaseDate] = useState(source ? (source.asset_item_purchase_date ?? '') : formatDateISO(new Date()))
   const [dealer, setDealer] = useState(source?.asset_item_dealer ?? '')
+  const [warrantyUntil, setWarrantyUntil] = useState(source?.asset_item_warranty_until ?? '')
+  const [remind, setRemind] = useState(source?.asset_item_warranty_reminder_days != null)
+  const [reminderDays, setReminderDays] = useState(String(source?.asset_item_warranty_reminder_days ?? DEFAULT_WARRANTY_REMINDER_DAYS))
   const [category, setCategory] = useState(source?.asset_item_category ?? '')
   const [location, setLocation] = useState(source?.asset_item_location ?? '')
   const [status, setStatus] = useState<AssetStatus>(existing?.asset_item_status ?? 'active')
@@ -154,10 +162,14 @@ function ItemForm({
   }
 
   const priceValid = price.trim() === '' || (Number.isFinite(Number(price)) && Number(price) >= 0)
+  const reminderDaysNumber = Number(reminderDays)
+  const reminderValid =
+    !remind || (warrantyUntil !== '' && reminderDays.trim() !== '' && Number.isInteger(reminderDaysNumber) && reminderDaysNumber >= 0 && reminderDaysNumber <= 365)
   const isValid =
     (model.trim() !== '' || description.trim() !== '') &&
     category !== '' &&
     priceValid &&
+    reminderValid &&
     (setId !== NEW_SET || newSetName.trim() !== '')
 
   const mutation = useMutation({
@@ -177,6 +189,8 @@ function ItemForm({
         asset_item_price: price.trim(),
         asset_item_purchase_date: purchaseDate,
         asset_item_dealer: dealer.trim(),
+        asset_item_warranty_until: warrantyUntil,
+        asset_item_warranty_reminder_days: remind && warrantyUntil ? reminderDaysNumber : null,
         asset_item_category: category,
         asset_item_location: location.trim(),
         asset_item_status: status,
@@ -254,6 +268,55 @@ function ItemForm({
           <div className="flex flex-col gap-2">
             <Label htmlFor="location">Location</Label>
             <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={150} placeholder="e.g. Office, Basement" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="warranty-until">Warranty until</Label>
+            <Input id="warranty-until" type="date" value={warrantyUntil} onChange={(e) => setWarrantyUntil(e.target.value)} />
+            <div className="flex flex-wrap gap-1">
+              {WARRANTY_MONTHS.map((months) => (
+                <button
+                  key={months}
+                  type="button"
+                  disabled={!purchaseDate}
+                  title={purchaseDate ? `Purchase date plus ${months} months` : 'Needs a purchase date'}
+                  onClick={() => setWarrantyUntil(addMonthsISO(purchaseDate, months))}
+                  className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-muted disabled:opacity-50"
+                >
+                  +{months / 12} {months === 12 ? 'year' : 'years'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="warranty-remind">Warranty reminder</Label>
+            <label className="flex h-8 items-center gap-2 text-sm">
+              <input
+                id="warranty-remind"
+                type="checkbox"
+                checked={remind}
+                disabled={!warrantyUntil}
+                onChange={(e) => setRemind(e.target.checked)}
+              />
+              Remind me
+              <Input
+                aria-label="Days before the warranty ends"
+                type="number"
+                min="0"
+                max="365"
+                step="1"
+                value={reminderDays}
+                disabled={!remind || !warrantyUntil}
+                onChange={(e) => setReminderDays(e.target.value)}
+                className="w-20"
+              />
+              days before
+            </label>
+            {remind && warrantyUntil && status !== 'active' && (
+              <p className="text-xs text-muted-foreground">No reminder while the item is not active.</p>
+            )}
+            {existing?.asset_item_warranty_reminder_days != null && existing.asset_item_warranty_reminder_id == null && remind && (
+              <p className="text-xs text-muted-foreground">The reminder was deleted or its time has passed; change the date or lead time to set a new one.</p>
+            )}
           </div>
         </div>
 

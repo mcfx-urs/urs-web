@@ -44,6 +44,10 @@ export type AssetItem = {
   asset_item_price: string | null
   asset_item_purchase_date: string | null
   asset_item_dealer: string
+  asset_item_warranty_until: string | null
+  asset_item_warranty_reminder_days: number | null
+  // Reminder the backend keeps for the warranty end; null when none is wanted or it was deleted.
+  asset_item_warranty_reminder_id: string | null
   asset_item_category: string
   asset_item_location: string
   asset_item_status: AssetStatus
@@ -75,6 +79,9 @@ export type AssetItemInput = {
   asset_item_price: string
   asset_item_purchase_date: string
   asset_item_dealer: string
+  asset_item_warranty_until: string
+  // null means no warranty reminder.
+  asset_item_warranty_reminder_days: number | null
   asset_item_category: string
   asset_item_location: string
   asset_item_status: AssetStatus
@@ -121,6 +128,45 @@ export function suggestionsFrom(values: string[]): string[] {
     if (t) counts.set(t, (counts.get(t) ?? 0) + 1)
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v]) => v)
+}
+
+/** Items whose warranty ends within this many days are listed as ending soon. */
+export const WARRANTY_SOON_DAYS = 60
+
+/** Default lead time of a new warranty reminder. */
+export const DEFAULT_WARRANTY_REMINDER_DAYS = 30
+
+/** The ISO date months after iso, clamped to the end of a shorter month. */
+export function addMonthsISO(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const target = new Date(Date.UTC(y, m - 1 + months, 1))
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+  target.setUTCDate(Math.min(d, lastDay))
+  return target.toISOString().slice(0, 10)
+}
+
+/** Days from todayIso until the item's warranty ends, negative once it ended; null without a warranty date. */
+export function warrantyDaysLeft(item: AssetItem, todayIso: string): number | null {
+  if (!item.asset_item_warranty_until) return null
+  const end = Date.parse(`${item.asset_item_warranty_until}T00:00:00Z`)
+  const today = Date.parse(`${todayIso}T00:00:00Z`)
+  return Math.round((end - today) / 86_400_000)
+}
+
+/** Active items whose warranty ends today or within WARRANTY_SOON_DAYS, soonest first. */
+export function warrantyEndingSoon(items: AssetItem[], todayIso: string): AssetItem[] {
+  return items
+    .filter((i) => {
+      const left = warrantyDaysLeft(i, todayIso)
+      return i.asset_item_status === 'active' && left != null && left >= 0 && left <= WARRANTY_SOON_DAYS
+    })
+    .sort((a, b) => (a.asset_item_warranty_until ?? '').localeCompare(b.asset_item_warranty_until ?? ''))
+}
+
+/** dd.mm.yyyy of an ISO date. */
+export function formatDateCH(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  return `${d}.${m}.${y}`
 }
 
 async function json<T>(res: Response, action: string): Promise<T> {
@@ -190,3 +236,4 @@ function commentApi(path: string): AssetCommentApi {
 
 export const assetItemComments = commentApi('/api/v1/asset-item-comment')
 export const assetSetComments = commentApi('/api/v1/asset-set-comment')
+
